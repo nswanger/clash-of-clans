@@ -58,6 +58,10 @@ function monthKey(date: Date): string {
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
+function nextMonthStart(date: Date): Date {
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1));
+}
+
 /**
  * True when the calendar month has a CWL season this collector has not yet observed and
  * the sign-up window is still open. An unknown latest season (a fresh process) counts as
@@ -76,8 +80,13 @@ export function nextCollectionAt(
   latestSeasonId?: string | null,
 ): Date {
   let delay = activeCwl === false ? cadence.idleIntervalMs : cadence.activeCwlIntervalMs;
-  if (activeCwl === false && inSeasonSignupWindow(now, latestSeasonId)) {
-    delay = Math.min(delay, cadence.activeCwlIntervalMs);
+  if (activeCwl === false) {
+    // The sign-up window is only evaluated when a run finishes, so an idle delay set on
+    // the last day of a month must not carry the collector past the opening of the 1st.
+    delay = Math.min(delay, nextMonthStart(now).getTime() - now.getTime());
+    if (inSeasonSignupWindow(now, latestSeasonId)) {
+      delay = Math.min(delay, cadence.activeCwlIntervalMs);
+    }
   }
   if (activeCwl === false && regularWar && (regularWar.state === "preparation" || regularWar.state === "inWar")) {
     delay = Math.min(delay, cadence.regularWarIntervalMs ?? REGULAR_WAR_INTERVAL_MS);

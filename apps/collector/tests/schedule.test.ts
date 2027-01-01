@@ -80,6 +80,23 @@ describe("collector scheduling", () => {
       .toBe("2026-09-12T00:00:00.000Z");
   });
 
+  it("does not sleep past the start of the next month, when sign-up opens", () => {
+    // CWL 2027-01 opened on the 1st while the idle tick set on the 31st ran to the evening.
+    const lastDay = new Date("2026-12-31T18:38:04.000Z");
+
+    expect(nextCollectionAt(lastDay, false, undefined, null, "2026-12-01").toISOString())
+      .toBe("2027-01-01T00:00:00.000Z");
+    expect(nextCollectionAt(lastDay, false).toISOString()).toBe("2027-01-01T00:00:00.000Z");
+    // An idle tick that lands before the boundary is unaffected.
+    expect(nextCollectionAt(new Date("2026-12-30T18:00:00.000Z"), false).toISOString())
+      .toBe("2026-12-31T18:00:00.000Z");
+    // A sooner cadence still wins.
+    expect(nextCollectionAt(lastDay, true).toISOString()).toBe("2026-12-31T19:38:04.000Z");
+    // From the boundary on, the sign-up window owns the cadence.
+    expect(nextCollectionAt(new Date("2027-01-01T00:00:00.000Z"), false, undefined, null, "2026-12-01").toISOString())
+      .toBe("2027-01-01T01:00:00.000Z");
+  });
+
   it("keeps the regular-war cadence when it is sooner than the sign-up poll", () => {
     const now = new Date("2026-09-03T12:00:00.000Z");
     const regularWar = { state: "inWar", endTime: "2026-09-03T12:03:00.000Z", warKey: "#REGULAR" };
