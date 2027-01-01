@@ -1,4 +1,4 @@
-import type { AttackRecord, CanonicalCounts, CanonicalRepository, DailyMemberProfile, DailyRosterObservation, MemberRecord, RawSnapshot, RegularWarFinalizationStatus, RegularWarMemberRecord, RegularWarRecord, RegularWarUnit, SeasonRecord, WarMemberRecord, WarRecord, WarUnit } from "../../../packages/database/src/repository.js";
+import type { AttackRecord, CanonicalCounts, CanonicalRepository, DailyMemberProfile, DailyRosterObservation, MemberRecord, RawSnapshot, RegularWarFinalizationStatus, RegularWarMemberRecord, RegularWarRecord, RegularWarUnit, SeasonRecord, SeasonSizeRecord, WarMemberRecord, WarRecord, WarUnit } from "../../../packages/database/src/repository.js";
 
 export class MemoryRepository implements CanonicalRepository {
   readonly seasons = new Map<string, SeasonRecord>();
@@ -12,7 +12,15 @@ export class MemoryRepository implements CanonicalRepository {
   readonly regularWars = new Map<string, RegularWarRecord>();
   readonly regularWarMembers = new Map<string, RegularWarMemberRecord>();
   failAfterWarMembers = false;
-  async upsertSeason(value: SeasonRecord) { this.seasons.set(`${value.clanTag}:${value.seasonId}`, value); }
+  async ensureSeason(value: SeasonRecord) {
+    const key = `${value.clanTag}:${value.seasonId}`;
+    if (!this.seasons.has(key)) this.seasons.set(key, value);
+  }
+  async correctSeasonSize(value: SeasonSizeRecord) {
+    const key = `${value.clanTag}:${value.seasonId}`;
+    const season = this.seasons.get(key);
+    if (season && season.warSize !== value.warSize) this.seasons.set(key, { ...season, ...value });
+  }
   async upsertMember(value: MemberRecord) { this.members.set(`${value.clanTag}:${value.seasonId}:${value.playerTag}`, value); }
   async upsertWar(value: WarRecord) { this.wars.set(value.warTag, value); }
   async upsertWarMember(value: WarMemberRecord) { this.warMembers.set(`${value.warTag}:${value.playerTag}`, value); }

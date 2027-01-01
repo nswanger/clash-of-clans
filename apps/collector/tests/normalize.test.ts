@@ -28,6 +28,33 @@ describe("normalizeSnapshot", () => {
     expect(repository.wars.get("#WAR")?.state).toBe("warEnded");
   });
 
+  it("takes the season's war size from the clan's own war, not its roster length", async () => {
+    // A 15-player clan registered 49 members for 2027-01 and was stored as a 30-player season.
+    const repository = new MemoryRepository();
+    const { group, war } = fixtures();
+    const warOf = (teamSize: number | undefined, clanTag = "#CLAN"): RawSnapshot => {
+      const body = structuredClone(war.responseBody) as any;
+      body.teamSize = teamSize;
+      body.clan.tag = clanTag;
+      return { ...war, responseBody: body };
+    };
+    const season = () => repository.seasons.get("#CLAN:2099-01");
+
+    await normalizeSnapshot(repository, group);
+    // Another clan's war, or a size that is not a CWL format, is no evidence.
+    await normalizeSnapshot(repository, warOf(15, "#OTHER"), warContext);
+    await normalizeSnapshot(repository, warOf(undefined), warContext);
+    await normalizeSnapshot(repository, warOf(20), warContext);
+    expect(season()).toMatchObject({ warSize: 30 });
+
+    await normalizeSnapshot(repository, warOf(15), warContext);
+    expect(season()).toMatchObject({ warSize: 15, targetCoreSize: 10, rotationPositions: 5 });
+
+    // The next hourly run re-reads the group and must not put the guess back.
+    await normalizeSnapshot(repository, group);
+    expect(season()).toMatchObject({ warSize: 15, targetCoreSize: 10, rotationPositions: 5 });
+  });
+
   it("does not assign other clans' round wars to the current clan", async () => {
     const repository = new MemoryRepository();
     const group: RawSnapshot = {

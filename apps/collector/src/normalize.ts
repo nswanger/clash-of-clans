@@ -10,6 +10,12 @@ export interface SeasonRecord {
   eightStarRotationEnabled: boolean;
 }
 
+/** A season's CWL format and the lineup split that follows from it (ADR 0007). */
+export type SeasonSizeRecord = Pick<
+  SeasonRecord,
+  "clanTag" | "seasonId" | "warSize" | "targetCoreSize" | "rotationPositions"
+>;
+
 export interface MemberRecord {
   clanTag: string;
   seasonId: string;
@@ -132,7 +138,10 @@ export interface NormalizationContext {
 }
 
 export interface CanonicalRepository {
-  upsertSeason(record: SeasonRecord): Promise<void>;
+  /** Creates the season when it is missing; an existing row keeps its settings. */
+  ensureSeason(record: SeasonRecord): Promise<void>;
+  /** Replaces the size settings only when the stored war size differs. */
+  correctSeasonSize(record: SeasonSizeRecord): Promise<void>;
   upsertMember(record: MemberRecord): Promise<void>;
   upsertWar(record: WarRecord): Promise<void>;
   upsertWarMember(record: WarMemberRecord): Promise<void>;
@@ -300,20 +309,26 @@ async function normalizeProfile(
   summary.profiles = applied ? 1 : 0;
 }
 
+function sizeSettings(warSize: 15 | 30): Pick<SeasonRecord, "warSize" | "targetCoreSize" | "rotationPositions"> {
+  return warSize === 15
+    ? { warSize, targetCoreSize: 10, rotationPositions: 5 }
+    : { warSize, targetCoreSize: 20, rotationPositions: 10 };
+}
+
 async function normalizeGroup(repository: CanonicalRepository, snapshot: RawSnapshot, summary: NormalizationSummary) {
   const group = object(snapshot.responseBody, "league group");
   const seasonId = text(group.season, "season");
   const clan = array(group.clans).map(value => object(value, "clan")).find(value => value.tag === snapshot.requestIdentity);
   if (!clan) throw new Error(`CWL group does not contain clan ${snapshot.requestIdentity}`);
   const members = array(clan.members).map(value => object(value, "member"));
+  // The group does not say which format was entered, and a 15-player clan can register up
+  // to 50 members. This is a placeholder until the clan's first war reports its size.
   const warSize = members.length >= 30 ? 30 : 15;
   const season: SeasonRecord = {
-    clanTag: snapshot.requestIdentity, seasonId, warSize,
-    targetCoreSize: warSize === 15 ? 10 : 20,
-    rotationPositions: warSize === 15 ? 5 : 10,
+    clanTag: snapshot.requestIdentity, seasonId, ...sizeSettings(warSize),
     priorityMode: "balanced", eightStarRotationEnabled: true,
   };
-  await repository.upsertSeason(season); summary.seasons++;
+  await repository.ensureSeason(season); summary.seasons++;
   for (const member of members) {
     await repository.upsertMember({ clanTag: season.clanTag, seasonId, playerTag: text(member.tag, "member tag"), name: text(member.name, "member name"), townHallLevel: integer(member.townHallLevel, "town hall") });
     summary.members++;
@@ -329,6 +344,11 @@ async function normalizeWar(repository: CanonicalRepository, snapshot: RawSnapsh
   const clan = first.tag === context.clanTag ? first : second.tag === context.clanTag ? second : undefined;
   if (!clan) return;
   const opponent = clan === first ? second : first;
+  if (payload.teamSize === 15 || payload.teamSize === 30) {
+    await repository.correctSeasonSize({
+      clanTag: context.clanTag, seasonId: context.seasonId, ...sizeSettings(payload.teamSize),
+    });
+  }
   const attacksPerMember = optionalInteger(payload.attacksPerMember) ?? 1;
   const war: WarRecord = {
     warTag, clanTag: context.clanTag, seasonId: context.seasonId, warDay: context.warDay,

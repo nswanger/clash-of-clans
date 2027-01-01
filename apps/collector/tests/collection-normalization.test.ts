@@ -38,9 +38,9 @@ class CollectionRepository extends MemoryRepository {
     };
   }
   async finishRun(input: { status: string }) { this.runStatus = input.status; }
-  override async upsertSeason(value: SeasonRecord) {
+  override async ensureSeason(value: SeasonRecord) {
     this.events.push("normalized:league_group");
-    await super.upsertSeason(value);
+    await super.ensureSeason(value);
   }
 }
 

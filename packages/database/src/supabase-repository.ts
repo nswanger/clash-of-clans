@@ -1,11 +1,12 @@
-import type { AttackRecord, CanonicalRepository, DailyMemberProfile, DailyRosterObservation, MemberRecord, RegularWarFinalizationStatus, RegularWarUnit, SeasonRecord, WarMemberRecord, WarRecord, WarUnit } from "./repository.js";
+import type { AttackRecord, CanonicalRepository, DailyMemberProfile, DailyRosterObservation, MemberRecord, RegularWarFinalizationStatus, RegularWarUnit, SeasonRecord, SeasonSizeRecord, WarMemberRecord, WarRecord, WarUnit } from "./repository.js";
 
 interface QueryResult { data?: unknown; error?: { message: string } | null }
 interface QueryBuilder extends PromiseLike<QueryResult> {
-  upsert(values: unknown, options: { onConflict: string }): QueryBuilder;
+  upsert(values: unknown, options: { onConflict: string; ignoreDuplicates?: boolean }): QueryBuilder;
   update(values: unknown): QueryBuilder;
   select(columns: string): QueryBuilder;
   eq(column: string, value: unknown): QueryBuilder;
+  neq(column: string, value: unknown): QueryBuilder;
   maybeSingle(): Promise<QueryResult>;
 }
 export interface SupabaseLikeClient { from(table: string): QueryBuilder; rpc(functionName: string, parameters: Record<string, unknown>): Promise<QueryResult> }
@@ -13,8 +14,13 @@ export interface SupabaseLikeClient { from(table: string): QueryBuilder; rpc(fun
 export class SupabaseCanonicalRepository implements CanonicalRepository {
   constructor(private readonly client: SupabaseLikeClient) {}
 
-  async upsertSeason(value: SeasonRecord) {
-    await this.upsert("cwl_seasons", snake(value), "clan_tag,season_id");
+  async ensureSeason(value: SeasonRecord) {
+    check(await this.client.from("cwl_seasons")
+      .upsert(snake(value), { onConflict: "clan_tag,season_id", ignoreDuplicates: true }));
+  }
+  async correctSeasonSize({ clanTag, seasonId, ...size }: SeasonSizeRecord) {
+    check(await this.client.from("cwl_seasons").update(snake(size))
+      .eq("clan_tag", clanTag).eq("season_id", seasonId).neq("war_size", size.warSize));
   }
   async upsertMember(value: MemberRecord) {
     await this.upsert("cwl_members", snake(value), "clan_tag,season_id,player_tag");
