@@ -8,6 +8,12 @@ export interface SeasonRecord {
   eightStarRotationEnabled: boolean;
 }
 
+/** A season's CWL format and the lineup split that follows from it (ADR 0007). */
+export type SeasonSizeRecord = Pick<
+  SeasonRecord,
+  "clanTag" | "seasonId" | "warSize" | "targetCoreSize" | "rotationPositions"
+>;
+
 export interface MemberRecord {
   clanTag: string;
   seasonId: string;
@@ -122,7 +128,10 @@ export interface DailyMemberProfile {
 }
 
 export interface CanonicalRepository {
-  upsertSeason(record: SeasonRecord): Promise<void>;
+  /** Creates the season when it is missing; an existing row keeps its settings. */
+  ensureSeason(record: SeasonRecord): Promise<void>;
+  /** Replaces the size settings only when the stored war size differs. */
+  correctSeasonSize(record: SeasonSizeRecord): Promise<void>;
   upsertMember(record: MemberRecord): Promise<void>;
   upsertWar(record: WarRecord): Promise<void>;
   upsertWarMember(record: WarMemberRecord): Promise<void>;

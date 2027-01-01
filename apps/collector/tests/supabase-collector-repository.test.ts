@@ -60,13 +60,31 @@ describe("SupabaseCollectorRepository", () => {
     expect(bodies.map((body) => body.attempt_number)).toEqual([1, 2]);
   });
 
+  it("creates a season once and corrects its size only when the size is wrong", async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => jsonResponse(undefined, 204));
+    vi.stubGlobal("fetch", fetchMock);
+    const repository = new SupabaseCollectorRepository("https://example.supabase.co", "sb_secret_test");
+    const size = { clanTag: "#CLAN", seasonId: "2099-01-01", warSize: 15 as const, targetCoreSize: 10, rotationPositions: 5 };
+
+    await repository.ensureSeason({ ...size, priorityMode: "balanced", eightStarRotationEnabled: true });
+    await repository.correctSeasonSize(size);
+
+    const [[, create], [url, correct]] = fetchMock.mock.calls as [[string, any], [string, any]];
+    // An existing row keeps its settings: the group snapshot only ever guesses at them.
+    expect(create.headers.prefer).toContain("resolution=ignore-duplicates");
+    expect(correct.method).toBe("PATCH");
+    expect(url).toContain("cwl_seasons?clan_tag=eq.%23CLAN&season_id=eq.2099-01-01&war_size=neq.15");
+    expect(JSON.parse(correct.body)).toEqual({ war_size: 15, target_core_size: 10, rotation_positions: 5 });
+  });
+
   it("provides canonical operations and applies each war unit through the atomic RPC", async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse(undefined, 204));
     vi.stubGlobal("fetch", fetchMock);
     const repository = new SupabaseCollectorRepository("https://example.supabase.co", "sb_secret_test");
 
     expect(repository).toEqual(expect.objectContaining({
-      upsertSeason: expect.any(Function),
+      ensureSeason: expect.any(Function),
+      correctSeasonSize: expect.any(Function),
       upsertMember: expect.any(Function),
       upsertWar: expect.any(Function),
       applyWarUnit: expect.any(Function),

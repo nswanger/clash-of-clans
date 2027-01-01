@@ -36,6 +36,7 @@ These are the first endpoints to validate and build around because they map dire
   - **`state` is never `notInWar` here** — that value belongs to `currentwar`. The only states observed across the 2026-08 season were `preparation`, `inWar`, and `ended`. Between seasons the endpoint 404s instead, so *whether a season is running cannot be read from the newest stored 200*: that snapshot is the previous season's, and it never expires. The collector records its own answer on `collection_runs.active_cwl`; read that, and never re-derive it from `raw_snapshots`.
 - `GET /v1/clanwarleagues/wars/{warTag}`
   - Individual CWL war details, including attacks and results.
+  - **`teamSize` is the only place the CWL format (15 or 30) is stated.** The league group does not carry it, and its `clans[].members` is the registered roster, not the lineup: on 2027-01-01 a clan with 49 registered members was in 15-player wars. The collector sets `cwl_seasons.war_size` from the clan's own war.
 
 The collector now samples `currentwar` during its normal collection cadence and stores member-level regular-war evidence when the war is observable. A 2026-08-09 authorized probe of `warlog` returned war-level summaries without member records, so it is suitable for calendar/outcome context but not player activity backfill; missed collection windows remain visible as limited history rather than being backfilled or guessed.
 

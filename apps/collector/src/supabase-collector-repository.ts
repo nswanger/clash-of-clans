@@ -16,7 +16,7 @@ import type {
   MemberRecord,
   RegularWarUnit,
   RegularWarFinalizationStatus,
-  SeasonRecord,
+  SeasonRecord, SeasonSizeRecord,
   WarMemberRecord,
   WarRecord,
   WarUnit,
@@ -113,8 +113,20 @@ export class SupabaseCollectorRepository implements RawSnapshotStore, CanonicalR
     });
   }
 
-  async upsertSeason(value: SeasonRecord): Promise<void> {
-    await this.upsert("cwl_seasons", value, "clan_tag,season_id");
+  async ensureSeason(value: SeasonRecord): Promise<void> {
+    await this.rest("cwl_seasons?on_conflict=clan_tag,season_id", {
+      method: "POST",
+      body: snake(value),
+      prefer: "resolution=ignore-duplicates,return=minimal",
+    });
+  }
+
+  async correctSeasonSize({ clanTag, seasonId, ...size }: SeasonSizeRecord): Promise<void> {
+    await this.rest(
+      `cwl_seasons?clan_tag=eq.${encodeURIComponent(clanTag)}`
+      + `&season_id=eq.${encodeURIComponent(seasonId)}&war_size=neq.${size.warSize}`,
+      { method: "PATCH", body: snake(size), prefer: "return=minimal" },
+    );
   }
 
   async upsertMember(value: MemberRecord): Promise<void> {
