@@ -107,8 +107,9 @@ These commands change UnRaid and require explicit authorization. Load `UNRAID_SS
    - `ACTIVE_CWL_INTERVAL_MINUTES`; positive integer, default `60`.
    - `IDLE_INTERVAL_HOURS`; positive integer, default `24`. During the first ten
      days of a month the collector polls no slower than the active cadence until
-     it has seen that month's CWL season, so sign-up day is collected within an
-     hour rather than after the next idle tick.
+     it has seen that month's CWL season, and an idle delay never runs past
+     00:00 UTC on the 1st, so sign-up day is collected within an hour rather
+     than after the next idle tick.
    - `REGULAR_WAR_INTERVAL_HOURS`; positive integer, default `6`, used while
      a regular war is active when CWL is not active.
 
