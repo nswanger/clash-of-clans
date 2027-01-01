@@ -212,9 +212,18 @@ After deployment, use these non-destructive production checks:
    order by c.relname;
    ```
 
-2. Review **Database > Policies** and the Supabase Security Advisor. Do not dismiss unexpected findings.
-3. In a signed-out private window, confirm the dashboard exposes no clan data. As Nick, confirm admin access. With a deliberately invited test leader, confirm leader data/actions work but access management does not.
-4. Never use the collector secret key for browser spot checks; it bypasses RLS and cannot prove browser authorization works.
+2. Confirm no function is callable while signed out. Hosted projects grant `EXECUTE` directly to `anon` and `authenticated` by default, so `revoke ... from public` alone does not close a function; `supabase/tests/api_grants_test.sql` holds the allowed list. Expect zero rows:
+
+   ```sql
+   select p.oid::regprocedure as callable_while_signed_out
+   from pg_proc as p
+   where p.pronamespace = 'public'::regnamespace
+     and has_function_privilege('anon', p.oid, 'EXECUTE');
+   ```
+
+3. Review **Database > Policies** and the Supabase Security Advisor. Do not dismiss unexpected findings.
+4. In a signed-out private window, confirm the dashboard exposes no clan data. As Nick, confirm admin access. With a deliberately invited test leader, confirm leader data/actions work but access management does not.
+5. Never use the collector secret key for browser spot checks; it bypasses RLS and cannot prove browser authorization works.
 
 ## Schedule 90-day raw cleanup
 
